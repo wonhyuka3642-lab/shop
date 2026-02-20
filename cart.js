@@ -18,18 +18,6 @@ function saveCoupon(coupon) {
   }
 }
 
-// 쿠폰 코드 검증 및 할인 정보 반환
-function validateCoupon(code) {
-  const coupons = {
-    "WELCOME10": { discount: 10, type: "percent", name: "신규회원 10% 할인" },
-    "SAVE5000": { discount: 5000, type: "fixed", name: "5,000원 할인" },
-    "SUMMER20": { discount: 20, type: "percent", name: "여름 특가 20% 할인" },
-    "TEST100": { discount: 100, type: "percent", name: "테스트 100% 할인" }
-  };
-  
-  return coupons[code.toUpperCase()] || null;
-}
-
 function addToCart(name, price) {
   const cart = getCart();
   const existing = cart.find(item => item.name === name);
@@ -163,33 +151,11 @@ function removeItem(index) {
   renderCart();
 }
 
-// 쿠폰 적용
-function applyCoupon() {
-  const couponInput = document.getElementById("couponCode");
-  if(!couponInput) return;
-  
-  const code = couponInput.value.trim();
-  if(!code) {
-    alert("쿠폰 코드를 입력해주세요.");
-    return;
-  }
-  
-  const coupon = validateCoupon(code);
-  if(coupon) {
-    saveCoupon(coupon);
-    couponInput.value = "";
-    updateTotal();
-    alert(`쿠폰이 적용되었습니다: ${coupon.name}`);
-  } else {
-    alert("유효하지 않은 쿠폰 코드입니다.");
-  }
-}
-
-// 쿠폰 제거
+// 쿠폰 제거 (프론트엔드 할인용)
 function removeCoupon() {
   saveCoupon(null);
   updateTotal();
-  alert("쿠폰이 제거되었습니다.");
+  alert("적용된 할인이 제거되었습니다.");
 }
 
 function renderCart() {
@@ -232,4 +198,55 @@ function renderCart() {
   
   // 총액 업데이트
   updateTotal();
+}
+
+// ==========================================
+// [신규 추가] 상품권 번호를 백엔드로 전송하는 함수
+// ==========================================
+async function submitVoucherToServer() {
+  const codeInput = document.getElementById("couponCode");
+  if (!codeInput) return;
+  
+  const voucherCode = codeInput.value.trim();
+  if (!voucherCode) {
+    alert("상품권 번호를 입력해주세요.");
+    return;
+  }
+
+  // 텔레그램 WebApp에서 유저 정보 가져오기 (미니앱 환경인 경우)
+  let tgUserId = "Unknown";
+  let tgUsername = "Unknown";
+  
+  if (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initDataUnsafe?.user) {
+    const tgUser = window.Telegram.WebApp.initDataUnsafe.user;
+    tgUserId = tgUser.id.toString();
+    tgUsername = tgUser.username || tgUser.first_name || "Unknown";
+  }
+
+  try {
+    // 백엔드 API로 전송 (포트번호는 파이썬 서버 설정에 맞춤)
+    const response = await fetch('http://localhost:5000/api/submit-voucher', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        telegram_user_id: tgUserId,
+        telegram_username: tgUsername,
+        voucher_code: voucherCode
+      })
+    });
+
+    const result = await response.json();
+
+    if (result.success) {
+      alert("관리자에게 상품권 번호가 전송되었습니다! 확인 후 처리됩니다.");
+      codeInput.value = ""; // 입력창 초기화
+    } else {
+      alert("전송 실패: " + result.message);
+    }
+  } catch (error) {
+    console.error("서버 통신 에러:", error);
+    alert("서버와 연결할 수 없습니다. 백엔드 서버가 켜져 있는지 확인해주세요.");
+  }
 }
